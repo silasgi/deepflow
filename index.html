@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DeepFlow">
+  <meta name="theme-color" content="#050d1a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>DeepFlow</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:   #050d1a;
+      --cyan: #00e5ff;
+      --blue: #0d47a1;
+      --text: #ffffff;
+      --muted: rgba(255,255,255,0.55);
+    }
+
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      -webkit-text-size-adjust: 100%;
+      touch-action: manipulation;
+    }
+
+    /* ── FLASH OVERLAY ── */
+    #flash {
+      position: fixed; inset: 0;
+      background: var(--cyan);
+      opacity: 0; pointer-events: none; z-index: 200;
+      transition: opacity 0.6s ease-out;
+    }
+
+    /* ── SCREENS ── */
+    .screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      min-height: 100dvh;
+    }
+    .screen.active { display: flex; }
+
+    /* ══════════════════════════════════════════
+       START SCREEN
+    ══════════════════════════════════════════ */
+    #start-screen {
+      justify-content: space-between;
+      padding: env(safe-area-inset-top,20px) 20px env(safe-area-inset-bottom,30px);
+      padding-top: max(24px, env(safe-area-inset-top));
+      overflow-y: auto;
+    }
+
+    .start-header { text-align: center; padding: 10px 0 4px; }
+
+    .logo-circle {
+      width: 76px; height: 76px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 38%, var(--cyan), var(--blue));
+      box-shadow: 0 0 32px rgba(0,229,255,0.45);
+      margin: 0 auto 10px;
+    }
+
+    .app-name {
+      font-family: 'SF Mono', 'Menlo', 'Courier New', monospace;
+      font-size: 13px; letter-spacing: 6px;
+      color: var(--cyan); opacity: 0.9;
+    }
+
+    /* Settings card */
+    .card {
+      background: rgba(255,255,255,0.07);
+      border-radius: 16px;
+      padding: 20px;
+      width: 100%; max-width: 400px;
+    }
+
+    /* Segmented control */
+    .seg { display: flex; background: rgba(255,255,255,0.1); border-radius: 8px; padding: 2px; margin-bottom: 20px; }
+    .seg-btn {
+      flex: 1; background: none; border: none;
+      color: var(--muted);
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 13px; letter-spacing: 2px;
+      padding: 9px; border-radius: 6px; cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .seg-btn.on { background: rgba(0,229,255,0.22); color: var(--cyan); }
+
+    /* Toggle row */
+    .toggle-row {
+      display: flex; align-items: center;
+      justify-content: space-between; margin-bottom: 20px;
+    }
+    .toggle-label {
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 13px; letter-spacing: 1px; color: var(--text);
+    }
+    .ios-toggle { position: relative; width: 51px; height: 31px; cursor: pointer; flex-shrink: 0; }
+    .ios-toggle input { position: absolute; opacity: 0; width: 100%; height: 100%; z-index: 1; cursor: pointer; margin: 0; }
+    .ios-track {
+      position: absolute; inset: 0;
+      background: rgba(255,255,255,0.22);
+      border-radius: 16px;
+      transition: background 0.25s;
+    }
+    .ios-toggle input:checked ~ .ios-track { background: var(--cyan); }
+    .ios-thumb {
+      position: absolute;
+      width: 27px; height: 27px;
+      background: #fff; border-radius: 50%;
+      top: 2px; left: 2px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+      transition: transform 0.25s;
+      pointer-events: none;
+    }
+    .ios-toggle input:checked ~ .ios-thumb { transform: translateX(20px); }
+
+    .divider { height: 1px; background: rgba(255,255,255,0.12); margin-bottom: 20px; }
+
+    /* Slider */
+    .slider-header {
+      display: flex; justify-content: space-between; align-items: baseline;
+      margin-bottom: 12px;
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 13px; letter-spacing: 1px; color: var(--text);
+    }
+    .slider-header span { color: var(--cyan); }
+    input[type=range] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 4px;
+      background: rgba(255,255,255,0.18);
+      border-radius: 2px; outline: none;
+      background-image: linear-gradient(var(--cyan), var(--cyan));
+      background-size: var(--fill, 0%) 100%;
+      background-repeat: no-repeat;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 26px; height: 26px;
+      background: var(--cyan); border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0,229,255,0.7);
+    }
+
+    .start-btn {
+      background: var(--blue); color: #fff; border: none;
+      border-radius: 30px; width: 260px; height: 60px;
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 15px; font-weight: bold; letter-spacing: 3px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: opacity 0.15s;
+      margin-bottom: 10px;
+    }
+    .start-btn:active { opacity: 0.7; }
+
+    /* ══════════════════════════════════════════
+       SESSION SCREEN
+    ══════════════════════════════════════════ */
+    #session-screen { padding: 0; }
+
+    #progress-wrap {
+      width: 100%;
+      padding-top: env(safe-area-inset-top, 0px);
+      background: rgba(255,255,255,0.07);
+      flex-shrink: 0;
+    }
+    #progress-fill {
+      height: 4px; background: var(--cyan); width: 0%;
+      transition: width 0.5s linear;
+    }
+
+    .session-body {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: space-between;
+      width: 100%; max-width: 440px;
+      padding: 14px 20px env(safe-area-inset-bottom, 24px);
+    }
+
+    #phase-title {
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 11px; letter-spacing: 4px;
+      color: rgba(0,229,255,0.8);
+      text-align: center; min-height: 18px;
+    }
+
+    .mid-area {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px;
+    }
+
+    #instruction {
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 12px; letter-spacing: 3px;
+      color: rgba(0,229,255,0.6);
+      text-align: center; min-height: 16px;
+    }
+
+    #circle {
+      width: 230px; height: 230px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 38%, #00e5ff, #0d47a1);
+      box-shadow: 0 0 42px rgba(0,229,255,0.4);
+      transform: scale(0.8);
+      will-change: transform;
+      flex-shrink: 0;
+    }
+
+    #status {
+      font-size: 19px;
+      color: var(--text); text-align: center;
+      min-height: 90px;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 10px; white-space: pre-line;
+      font-family: -apple-system, 'Helvetica Neue', sans-serif;
+    }
+
+    .session-btns { display: flex; gap: 44px; align-items: center; padding-bottom: 6px; }
+
+    .icon-btn {
+      background: none; border: none; cursor: pointer; padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .icon-btn svg { width: 65px; height: 65px; display: block; }
+
+    /* ══════════════════════════════════════════
+       SUMMARY SCREEN
+    ══════════════════════════════════════════ */
+    #summary-screen {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(0,0,0,0.88);
+      justify-content: center; gap: 26px;
+      padding: 40px 30px env(safe-area-inset-bottom, 40px);
+    }
+
+    .summary-title {
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 32px; font-weight: bold;
+      color: var(--cyan); letter-spacing: 2px;
+    }
+    .check-icon { font-size: 76px; line-height: 1; }
+
+    .tip-card {
+      background: rgba(255,255,255,0.08);
+      border-radius: 16px; padding: 22px;
+      max-width: 320px; text-align: center;
+    }
+    .tip-title {
+      font-size: 16px; color: var(--text);
+      font-weight: 600; margin-bottom: 8px;
+      font-family: -apple-system,'Helvetica Neue',sans-serif;
+    }
+    .tip-body {
+      font-size: 14px; color: var(--muted); line-height: 1.6;
+      font-family: -apple-system,'Helvetica Neue',sans-serif;
+    }
+
+    .done-btn {
+      background: #27ae60; color: #fff; border: none;
+      border-radius: 30px; width: 260px; height: 60px;
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 15px; font-weight: bold; letter-spacing: 3px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .done-btn:active { opacity: 0.7; }
+
+    /* ── LOADING SCREEN ── */
+    #loading-screen { justify-content: space-between; padding: max(24px,env(safe-area-inset-top)) 20px env(safe-area-inset-bottom,30px); }
+    .load-info { text-align: center; }
+    .load-label {
+      font-family: 'SF Mono','Menlo','Courier New',monospace;
+      font-size: 11px; letter-spacing: 3px;
+      color: rgba(0,229,255,0.7); margin-bottom: 18px;
+    }
+    .load-track { width: 200px; height: 3px; background: rgba(255,255,255,0.1); border-radius: 2px; margin: 0 auto 10px; }
+    #load-bar   { height: 3px; background: var(--cyan); border-radius: 2px; width: 0%; transition: width 0.25s linear; }
+    #load-count { font-family: 'SF Mono','Menlo','Courier New',monospace; font-size: 10px; color: var(--muted); }
+
+    .start-btn:disabled { opacity: 0.35; cursor: default; }
+  </style>
+</head>
+<body>
+
+<div id="flash"></div>
+
+<!-- ── LOADING SCREEN ── -->
+<div id="loading-screen" class="screen active">
+  <div class="start-header">
+    <div class="logo-circle"></div>
+    <div class="app-name">DEEPFLOW</div>
+  </div>
+  <div class="load-info">
+    <div class="load-label">AUDIO WIRD GELADEN...</div>
+    <div class="load-track"><div id="load-bar"></div></div>
+    <div id="load-count">0 / 18</div>
+  </div>
+  <div style="height:60px"></div>
+</div>
+
+<!-- ── START SCREEN ── -->
+<div id="start-screen" class="screen">
+  <div class="start-header">
+    <div class="logo-circle"></div>
+    <div class="app-name">DEEPFLOW</div>
+  </div>
+
+  <div class="card">
+    <div class="seg">
+      <button class="seg-btn on" id="btn-mor" onclick="setMorning(true)">MORGEN</button>
+      <button class="seg-btn"    id="btn-eve" onclick="setMorning(false)">ABEND</button>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label">SPRACHBEGLEITUNG</span>
+      <label class="ios-toggle">
+        <input type="checkbox" id="chk-voice" onchange="setVoice(this.checked)">
+        <div class="ios-track"></div>
+        <div class="ios-thumb"></div>
+      </label>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="slider-header">
+      <span>KOHÄRENZ-DAUER</span>
+      <span id="coh-val">4s</span>
+    </div>
+    <input type="range" id="sld-coh" min="4" max="6" step="1" value="4"
+           oninput="setCoherence(+this.value)">
+  </div>
+
+  <button class="start-btn" onclick="startSession()">FLOW STARTEN</button>
+  <p style="font-family:'SF Mono','Menlo','Courier New',monospace;font-size:11px;color:rgba(255,255,255,0.3);letter-spacing:0.5px;text-align:center;margin-top:10px;">🔇 Für Ton bitte den Stummschalter (Seitenschalter) deaktivieren.</p>
+</div>
+
+<!-- ── SESSION SCREEN ── -->
+<div id="session-screen" class="screen">
+  <div id="progress-wrap"><div id="progress-fill"></div></div>
+  <div class="session-body">
+    <div id="phase-title">START</div>
+    <div class="mid-area">
+      <div id="instruction"></div>
+      <div id="circle"></div>
+      <div id="status">Bereit?</div>
+    </div>
+    <div class="session-btns">
+      <!-- Pause button -->
+      <button class="icon-btn" id="btn-pause" onclick="togglePause()" aria-label="Pause">
+        <svg id="pause-svg" viewBox="0 0 65 65" fill="none">
+          <circle cx="32.5" cy="32.5" r="30" stroke="white" stroke-width="2.5"
+                  fill="rgba(255,255,255,0.08)"/>
+          <rect x="22" y="19" width="7" height="27" rx="2" fill="white"/>
+          <rect x="36" y="19" width="7" height="27" rx="2" fill="white"/>
+        </svg>
+      </button>
+      <!-- Stop button -->
+      <button class="icon-btn" onclick="stopSession()" aria-label="Stop">
+        <svg viewBox="0 0 65 65" fill="none">
+          <circle cx="32.5" cy="32.5" r="30" stroke="rgba(255,80,80,0.8)" stroke-width="2.5"
+                  fill="rgba(255,50,50,0.12)"/>
+          <rect x="20" y="20" width="25" height="25" rx="3" fill="rgba(255,80,80,0.85)"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── SUMMARY SCREEN ── -->
+<div id="summary-screen" class="screen">
+  <div class="summary-title">GROSSARTIG!</div>
+  <div class="check-icon">✅</div>
+  <div class="tip-card">
+    <div class="tip-title">Tipp von Tom Sietas:</div>
+    <div class="tip-body">Schreibe kurz auf, was du eben gefühlt hast. Das verankert die Erfahrung.</div>
+  </div>
+  <button class="done-btn" onclick="showStart()">FERTIG</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// SETTINGS  (persisted in localStorage)
+// ═══════════════════════════════════════════
+let isMorning    = localStorage.getItem('df_morning')  !== 'false';
+let voiceEnabled = localStorage.getItem('df_voice')    !== 'false';
+let coherenceDur = parseFloat(localStorage.getItem('df_coh') || '4');
+
+function setMorning(v) {
+  isMorning = v;
+  localStorage.setItem('df_morning', v);
+  document.getElementById('btn-mor').classList.toggle('on', v);
+  document.getElementById('btn-eve').classList.toggle('on', !v);
+}
+function setVoice(v) {
+  voiceEnabled = v;
+  localStorage.setItem('df_voice', v);
+}
+function setCoherence(v) {
+  coherenceDur = v;
+  localStorage.setItem('df_coh', v);
+  document.getElementById('coh-val').textContent = v + 's';
+  updateFill();
+}
+function updateFill() {
+  const s = document.getElementById('sld-coh');
+  const pct = ((s.value - +s.min) / (+s.max - +s.min)) * 100;
+  s.style.setProperty('--fill', pct + '%');
+}
+
+// init UI from storage
+(function initUI() {
+  document.getElementById('btn-mor').classList.toggle('on', isMorning);
+  document.getElementById('btn-eve').classList.toggle('on', !isMorning);
+  document.getElementById('chk-voice').checked = voiceEnabled;
+  document.getElementById('sld-coh').value = coherenceDur;
+  document.getElementById('coh-val').textContent = coherenceDur + 's';
+  updateFill();
+})();
+
+// ═══════════════════════════════════════════
+// WEB AUDIO ENGINE
+// One AudioContext, every sound as AudioBufferSourceNode.
+// Eliminates iOS HTMLAudioElement single-stream restriction:
+// all three channels (breath / gong / voice) play simultaneously
+// within the same context without OS-level muting.
+// ═══════════════════════════════════════════
+const AUDIO_MAP = {
+  'breath-in':          'breath-in.mp3',
+  'breath-out':         'breath-out.mp3',
+  'transition-gong':    'transition-gong.wav',
+  'voice-emot-start':   'voice-emot-start.mp3',
+  'voice-emot-details': 'voice-emot-details.mp3',
+  'voice-emot-audio':   'voice-emot-audio.mp3',
+  'voice-emot-smell':   'voice-emot-smell.mp3',
+  'voice-emot-body':    'voice-emot-body.mp3',
+  'voice-emot-anchor':  'voice-emot-anchor.mp3',
+  'voice-focus-morning':'voice-focus-morning.mp3',
+  'voice-focus-evening':'voice-focus-evening.mp3',
+  'voice-phase1':       'voice-phase1.mp3',
+  'voice-phase2':       'voice-phase2.mp3',
+  'voice-phase3':       'voice-phase3.mp3',
+  'voice-phase4':       'voice-phase4.mp3',
+  'voice-phase5':       'voice-phase5.mp3',
+  'voice-phase6':       'voice-phase6.mp3',
+  'voice-silence-start':'voice-silence-start.mp3',
+};
+
+// Single AudioContext + three persistent GainNodes (one per channel)
+let audioCtx   = null;
+let breathGain = null;
+let gongGain   = null;
+let voiceGain  = null;
+
+// Decoded audio data — populated during app init, before first tap
+const audioBuffers = {};
+
+// Currently playing source nodes (for stop-before-replace logic)
+let activeBreath = null;
+let activeGong   = null;
+let activeVoice  = null;
+
+function setupAudioContext() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+
+  breathGain = audioCtx.createGain(); breathGain.gain.value = 0.5;
+  gongGain   = audioCtx.createGain(); gongGain.gain.value   = 0.7;
+  voiceGain  = audioCtx.createGain(); voiceGain.gain.value  = 1.0;
+
+  breathGain.connect(audioCtx.destination);
+  gongGain.connect(audioCtx.destination);
+  voiceGain.connect(audioCtx.destination);
+
+  // iOS: react to every state change — resume() on interrupted/suspended
+  audioCtx.addEventListener('statechange', () => {
+    console.log(`[D-state] AudioContext statechange → "${audioCtx.state}"`);
+    if (audioCtx.state === 'interrupted' || audioCtx.state === 'suspended') {
+      audioCtx.resume()
+        .then(() => console.log(`[D-state] resume() resolved → state="${audioCtx.state}"`))
+        .catch(e => console.warn('[D-state] resume() error:', e));
+    }
+  });
+}
+
+// Fetch + decode every file; calls onProgress(loaded, total) after each one.
+async function loadAllAudio(onProgress) {
+  const entries = Object.entries(AUDIO_MAP);
+  const total   = entries.length;
+  let   loaded  = 0;
+
+  await Promise.all(entries.map(async ([key, file]) => {
+    try {
+      const resp = await fetch(file);
+      const ab   = await resp.arrayBuffer();
+      audioBuffers[key] = await audioCtx.decodeAudioData(ab);
+    } catch (e) {
+      console.warn(`[DeepFlow] Failed to decode ${file}:`, e);
+    } finally {
+      loaded++;
+      onProgress(loaded, total);
+    }
+  }));
+
+  const ok = Object.keys(audioBuffers).length;
+  console.log(`[D5-init] ${ok}/${total} buffers decoded. Missing: [${Object.keys(AUDIO_MAP).filter(k => !audioBuffers[k]).join(',')||'none'}]`);
+  // Log playbackRate examples for the two breath files
+  for (const key of ['breath-in', 'breath-out']) {
+    const buf = audioBuffers[key];
+    if (!buf) continue;
+    const samples = [2, 4, 4.5, 5, 6];
+    const lines = samples.map(d => {
+      const raw = buf.duration / d;
+      const r   = Math.min(2.0, Math.max(0.5, raw));
+      return `${d}s→${r.toFixed(3)}${raw !== r ? '⚠' : ''}`;
+    }).join('  ');
+    console.log(`[DeepFlow] ${key} (${buf.duration.toFixed(3)}s) rates: ${lines}`);
+  }
+}
+
+// Synchronous inside user-gesture: play a silent 1-sample buffer to force iOS
+// to assign the audio session to this page immediately.
+function playSilentBuffer() {
+  try {
+    const buf = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(audioCtx.destination);
+    src.start(0);
+    console.log('[D-silent] silent 1-sample buffer started');
+  } catch(e) {
+    console.warn('[D-silent] silent buffer error:', e);
+  }
+}
+
+// Wait (max ~2s) until AudioContext reaches "running"; retries resume() each loop.
+async function waitForRunning() {
+  const deadline = Date.now() + 2000;
+  while (audioCtx.state !== 'running' && Date.now() < deadline) {
+    console.log(`[D-wait] ctx.state="${audioCtx.state}" — calling resume()`);
+    try { await audioCtx.resume(); } catch(e) { console.warn('[D-wait] resume() error:', e); }
+    if (audioCtx.state !== 'running') {
+      await new Promise(r => setTimeout(r, 100));
+    }
+  }
+  console.log(`[D-wait] loop done — ctx.state="${audioCtx.state}"`);
+  if (audioCtx.state !== 'running') {
+    console.warn('[D-wait] WARNING: ctx still not "running" after 2s, proceeding anyway');
+  }
+}
+
+// Play a sound. stepDur (seconds) is used only for breath keys to set playbackRate.
+function playAudio(key, isVoice = false, stepDur = null) {
+  if (isVoice && !voiceEnabled) return;
+  const buffer = audioBuffers[key];
+
+  // D5: buffer present?
+  if (!buffer) { console.error(`[D5] playAudio("${key}") — buffer is ${buffer}, audioBuffers keys: [${Object.keys(audioBuffers).join(',')}]`); return; }
+  if (!audioCtx) { console.error(`[D5] playAudio("${key}") — audioCtx is null`); return; }
+
+  // D1c: context state at play time
+  console.log(`[D1c] playAudio("${key}") — ctx.state="${audioCtx.state}"`);
+
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+
+  if (isVoice) {
+    if (activeVoice) { try { activeVoice.stop(); } catch (_) {} }
+    activeVoice = src;
+    src.onended = () => { if (activeVoice === src) activeVoice = null; };
+    // D2+D4: log connection + gain
+    console.log(`[D2/D4] voice — src→voiceGain(${voiceGain.gain.value})→destination`);
+    src.connect(voiceGain);
+    // D3: log start
+    console.log(`[D3] voiceEl.start(0) for "${key}"`);
+    src.start(0);
+  } else if (key === 'transition-gong') {
+    if (activeGong) { try { activeGong.stop(); } catch (_) {} }
+    activeGong = src;
+    console.log(`[D2/D4] gong — src→gongGain(${gongGain.gain.value})→destination`);
+    src.connect(gongGain);
+    console.log(`[D3] gong.start(0)`);
+    src.start(0);
+  } else {
+    if (activeBreath) { try { activeBreath.stop(); } catch (_) {} }
+    activeBreath = src;
+    let rate = 1.0;
+    if (stepDur) {
+      rate = Math.min(2.0, Math.max(0.5, buffer.duration / stepDur));
+      src.playbackRate.value = rate;
+    }
+    console.log(`[D2/D4] breath "${key}" — src(rate=${rate.toFixed(3)})→breathGain(${breathGain.gain.value})→destination`);
+    src.connect(breathGain);
+    console.log(`[D3] breath.start(0) for "${key}"`);
+    src.start(0);
+  }
+}
+
+function stopAllAudio() {
+  [activeBreath, activeGong, activeVoice].forEach(n => {
+    if (n) { try { n.stop(); } catch (_) {} }
+  });
+  activeBreath = activeGong = activeVoice = null;
+}
+
+// ═══════════════════════════════════════════
+// SEQUENCE BUILDER  (exact replica of Swift)
+// ═══════════════════════════════════════════
+function buildSequence() {
+  const s = [];
+
+  // ── PHASE 1: VOLLATMUNG ──
+  const holdTimes = [7, 10, 15];
+  for (let i = 0; i < 3; i++) {
+    s.push({text:'Tief einatmen...',     ins:'NASE EIN',       dur:4.0,  sc:1.3, ph:'1. VOLLATMUNG', t:'inhale', v:null});
+    s.push({text:'Zweiter Atemzug!',     ins:'MAXIMALE FÜLLE', dur:2.0,  sc:1.5, ph:'1. VOLLATMUNG', t:'inhale', v:null});
+    s.push({text:'Fülle halten',         ins:'STOP',           dur:1.0,  sc:1.5, ph:'1. VOLLATMUNG', t:'hold',   v:null});
+    s.push({text:'Passiv ausatmen...',   ins:'LOSLASSEN',      dur:4.5,  sc:0.8, ph:'1. VOLLATMUNG', t:'exhale', v:null});
+    s.push({text:'Innehalten & Spüren', ins:'STILLE',         dur:holdTimes[i], sc:0.8, ph:'1. VOLLATMUNG', t:'hold', v:null});
+  }
+
+  // ── PHASE 2: DREIECK ──
+  for (let i = 0; i < 4; i++) {
+    s.push({text:'Einatmen...',   ins:'NASE EIN', dur:5.0, sc:1.2, ph:'2. DREIECK', t:'inhale', v:null});
+    s.push({text:'Ausatmen...',   ins:'MUND AUS', dur:5.0, sc:0.8, ph:'2. DREIECK', t:'exhale', v:null});
+    s.push({text:'Pause halten',  ins:'STOP',     dur:4.0, sc:0.8, ph:'2. DREIECK', t:'hold',   v:null});
+  }
+
+  // ── PHASE 3: IMAGINATION ──
+  const emo = [
+    {text:'Erinnere dich an pures Glück',       ins:'WAS SIEHST DU?',   v:'voice-emot-start'},
+    {text:'Tauche tiefer in das Bild ein',       ins:'DETAILS ERKENNEN', v:'voice-emot-details'},
+    {text:'Hörst du Stimmen oder Klänge?',       ins:'WAS HÖRST DU?',    v:'voice-emot-audio'},
+    {text:'Gibt es einen Duft in der Luft?',     ins:'WAS RIECHST DU?',  v:'voice-emot-smell'},
+    {text:'Lass die Freude durch dich fließen',  ins:'KÖRPERGEFÜHL',     v:'voice-emot-body'},
+    {text:'Verankere dieses Glück jetzt',        ins:'AKTIVIEREN',       v:'voice-emot-anchor'},
+  ];
+  for (const e of emo) {
+    s.push({text:e.text,                       ins:e.ins,     dur:10.0, sc:1.15, ph:'3. IMAGINATION', t:'inhale', v:e.v});
+    s.push({text:'Gefühl ausbreiten lassen',   ins:'GENIESSEN',dur:10.0, sc:0.85, ph:'3. IMAGINATION', t:'exhale', v:null});
+  }
+
+  // ── PHASE 4: KOHÄRENZ ──
+  const cd = coherenceDur;
+  for (let i = 0; i < 18; i++) {
+    s.push({text:`Einatmen (${cd|0}s)`, ins:'FLOW', dur:cd, sc:1.2, ph:'4. KOHÄRENZ', t:'inhale', v:null});
+    s.push({text:`Ausatmen (${cd|0}s)`, ins:'FLOW', dur:cd, sc:0.8, ph:'4. KOHÄRENZ', t:'exhale', v:null});
+  }
+
+  // ── PHASE 5: FOKUS ──
+  for (let i = 0; i < 12; i++) {
+    const vf = (i === 0) ? (isMorning ? 'voice-focus-morning' : 'voice-focus-evening') : null;
+    s.push({text:'Fokus halten',   ins:'PRÄSENZ', dur:5.0, sc:1.2, ph:'5. FOKUS', t:'inhale', v:vf});
+    s.push({text:'Bild verankern', ins:'STABIL',  dur:5.0, sc:0.8, ph:'5. FOKUS', t:'exhale', v:null});
+  }
+
+  // ── PHASE 6: ABSCHLUSS ──
+  s.push({text:'Voll einatmen',           ins:'NASE',     dur:5.0,  sc:1.4, ph:'6. ABSCHLUSS', t:'inhale', v:null});
+  s.push({text:'Alles ausströmen lassen', ins:'LOSLASSEN',dur:4.0,  sc:0.7, ph:'6. ABSCHLUSS', t:'exhale', v:null});
+  s.push({text:'30s TIEFE STILLE',        ins:'GENIESSE', dur:30.0, sc:0.7, ph:'6. ABSCHLUSS', t:'hold',   v:'voice-silence-start'});
+
+  return s;
+}
+
+// ═══════════════════════════════════════════
+// SESSION STATE
+// ═══════════════════════════════════════════
+let seq = [], idx = 0, running = false, paused = false, tid = null, wakeLock = null;
+
+// ── Wake Lock ──
+async function acquireWake() {
+  if (!('wakeLock' in navigator)) {
+    console.log('[D-wake] not supported — wakeLock API unavailable in this environment (Safari tab? Non-PWA?)');
+    return;
+  }
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    console.log(`[D-wake] acquired — type="${wakeLock.type}"`);
+    // iOS releases the sentinel automatically when the page goes to background;
+    // log that so we know when a re-acquire will be needed.
+    wakeLock.addEventListener('release', () => {
+      console.log('[D-wake] sentinel released by browser/OS');
+    });
+  } catch (e) {
+    console.warn(`[D-wake] request failed — ${e.name}: ${e.message}`);
+  }
+}
+function releaseWake() {
+  if (wakeLock) {
+    wakeLock.release().catch(() => {});
+    console.log('[D-wake] released by app');
+    wakeLock = null;
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    // iOS: recover AudioContext after phone call / other-app interruption
+    if (audioCtx && audioCtx.state !== 'running') {
+      audioCtx.resume()
+        .then(() => console.log(`[D-vis] visibilitychange resume → state="${audioCtx.state}"`))
+        .catch(e => console.warn('[D-vis] resume() error:', e));
+    }
+    // iOS auto-releases Wake Lock when page goes to background — re-acquire on return
+    if (running && !paused) {
+      console.log('[D-wake] visibilitychange visible — re-acquiring');
+      acquireWake();
+    }
+  }
+});
+
+// ── Screen switching ──
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function showStart() { showScreen('start-screen'); }
+
+// ── START ──
+async function startSession() {
+  console.log(`[D-start] startSession — ctx.state="${audioCtx ? audioCtx.state : 'NO CTX'}"`);
+
+  // Synchronous (must stay in user-gesture tick): prime the iOS audio session
+  playSilentBuffer();
+
+  // Async: wait until context is actually "running" before first sound plays
+  await waitForRunning();
+  console.log(`[D-start] ready to play — ctx.state="${audioCtx.state}"`);
+
+  await acquireWake();
+  seq     = buildSequence();
+  idx     = 0;
+  running = true;
+  paused  = false;
+  setPauseIcon(false);
+  showScreen('session-screen');
+  updateProgress();
+  runStep();
+}
+
+// ── PAUSE ──
+function togglePause() {
+  if (!running) return;
+  paused = !paused;
+  setPauseIcon(paused);
+}
+
+function setPauseIcon(isPaused) {
+  document.getElementById('pause-svg').innerHTML = isPaused
+    ? `<circle cx="32.5" cy="32.5" r="30" stroke="white" stroke-width="2.5" fill="rgba(255,255,255,0.08)"/>
+       <polygon points="24,18 24,47 50,32.5" fill="white"/>`
+    : `<circle cx="32.5" cy="32.5" r="30" stroke="white" stroke-width="2.5" fill="rgba(255,255,255,0.08)"/>
+       <rect x="22" y="19" width="7" height="27" rx="2" fill="white"/>
+       <rect x="36" y="19" width="7" height="27" rx="2" fill="white"/>`;
+}
+
+// ── STOP ──
+function stopSession() {
+  running = false; paused = false;
+  if (tid) { clearTimeout(tid); tid = null; }
+  stopAllAudio();
+  releaseWake();
+  const c = document.getElementById('circle');
+  c.style.transition = 'transform 0.5s ease-out';
+  c.style.transform  = 'scale(0.8)';
+  showStart();
+}
+
+// ── FINISH ──
+function finishSession() {
+  running = false;
+  stopAllAudio();
+  releaseWake();
+  showScreen('summary-screen');
+}
+
+// ═══════════════════════════════════════════
+// STEP RUNNER
+// ═══════════════════════════════════════════
+function runStep() {
+  if (!running) return;
+  if (idx >= seq.length) { finishSession(); return; }
+  if (paused) { tid = setTimeout(runStep, 500); return; }
+
+  const step    = seq[idx];
+  const newPhase = idx === 0 || seq[idx - 1].ph !== step.ph;
+
+  if (newPhase) {
+    playAudio('transition-gong');
+    playAudio('voice-phase' + step.ph.charAt(0), true);
+
+    document.getElementById('status').textContent    = 'Bereit machen für:\n' + step.ph;
+    document.getElementById('instruction').textContent = 'FOKUS';
+    document.getElementById('phase-title').textContent = 'ÜBERGANG...';
+
+    // flash
+    const f = document.getElementById('flash');
+    f.style.transition = 'none'; f.style.opacity = '0.3';
+    setTimeout(() => { f.style.transition = 'opacity 0.6s ease-out'; f.style.opacity = '0'; }, 150);
+
+    tid = setTimeout(() => waitExec(step), 5000);
+  } else {
+    execStep(step);
+  }
+}
+
+function waitExec(step) {
+  if (!running) return;
+  if (paused) { tid = setTimeout(() => waitExec(step), 500); return; }
+  execStep(step);
+}
+
+function execStep(step) {
+  if (!running) return;
+
+  document.getElementById('status').textContent      = step.text;
+  document.getElementById('instruction').textContent = step.ins;
+  document.getElementById('phase-title').textContent = step.ph;
+
+  if (step.t === 'inhale') playAudio('breath-in',  false, step.dur);
+  if (step.t === 'exhale') playAudio('breath-out', false, step.dur);
+  if (step.v)              playAudio(step.v, true);
+
+  const c = document.getElementById('circle');
+  c.style.transition = `transform ${step.dur}s ease-in-out`;
+  c.style.transform  = `scale(${step.sc})`;
+
+  updateProgress();
+  tid = setTimeout(nextStep, step.dur * 1000);
+}
+
+function nextStep() {
+  if (!running) return;
+  if (paused) { tid = setTimeout(nextStep, 500); return; }
+  idx++;
+  runStep();
+}
+
+function updateProgress() {
+  const pct = seq.length ? (idx / seq.length) * 100 : 0;
+  document.getElementById('progress-fill').style.width = pct + '%';
+}
+
+// ═══════════════════════════════════════════
+// APP INIT — runs immediately on page load
+// Creates context + decodes all audio before showing start screen.
+// ═══════════════════════════════════════════
+(async function init() {
+  setupAudioContext();
+
+  const total     = Object.keys(AUDIO_MAP).length;
+  const loadBar   = document.getElementById('load-bar');
+  const loadCount = document.getElementById('load-count');
+  const startBtn  = document.querySelector('.start-btn');
+
+  startBtn.disabled = true;
+
+  await loadAllAudio((loaded, tot) => {
+    const pct = Math.round(loaded / tot * 100);
+    loadBar.style.width          = pct + '%';
+    loadCount.textContent        = `${loaded} / ${tot}`;
+  });
+
+  startBtn.disabled = false;
+  showScreen('start-screen');
+})();
+
+// ═══════════════════════════════════════════
+// SERVICE WORKER
+// ═══════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>

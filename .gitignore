@@ -1,0 +1,6 @@
+.DS_Store
+*.xcodeproj/
+DeepFlow/
+DeepFlowTests/
+DeepFlowUITests/
+generate-icons.py
